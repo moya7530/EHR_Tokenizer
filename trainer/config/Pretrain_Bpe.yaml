@@ -1,0 +1,29 @@
+'model' : 'our_discrete'
+'data_cohort': ['mimiciv']
+'task' : 'pretrain'
+'train_task' : 'MLM'
+'metric' : ['loss', 'accuracy', 'Top5']
+'train_metric' : 'loss'
+'test' : True
+'prompt' : False
+'generate' : False
+'generate_ratio' : 0.3
+'multi_token' : False
+'EHR_Tokenizer' : False
+'BPE_Tokenizer' : True
+'num_workers' : 24
+'continue_training' : False
+
+'pretrain_model_path' : None
+'hyperparameters' :
+    "learning_rate": 0.0001
+    "batch_size": 32
+    "eval_batch_size": 4
+    "epochs": 30
+    "eval_steps": 2500
+    "test_size" : 100
+    "validation_rate" : 0.0002
+    'logging_steps' : 50
+    'save_steps': 5000
+
+'memo' : 'our_discrete pretrain on mimiciv with BPE(adjacent) Tokenizer'

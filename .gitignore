@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Virtual envs
+.venv/
+venv/
+.conda/
+env/
+
+# Data & model artifacts (not distributed)
+data/
+Data/
+Results/
+*.pkl
+*.parquet
+*.ckpt
+*.bin
+*.pt
+*.safetensors
+
+# Vocab artifacts are MIMIC-derived; build them locally (see dataloader/vocab/README.md)
+dataloader/vocab/*.pkl
+dataloader/vocab/*.json
+dataloader/vocab/*.csv
+dataloader/vocab/EHR_vocab/
+dataloader/vocab/mimic_iv_EHR_vocab/
+dataloader/vocab/mimic_iv_BPE_vocab/
+
+# Keep model config JSON (not a vocab artifact)
+!Model/hf_model/configs/model/llama_config.json
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store

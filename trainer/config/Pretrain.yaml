@@ -1,0 +1,32 @@
+'model' : 'our_discrete' # 'LR','our','behrt','cehr_bert','gpt','hyena','mamba','llama','our_discrete'
+'data_cohort': ['mimiciv'] # 'anam', 'guro', 'ansan', 'mimiciv','synfup'
+'task' : 'pretrain' ## 'diagnosis','N_visit','pretrain','SCN','Data_efficiency','readmission','generative'
+'train_task' : 'MLM' ## 'linear_probing','scratch', 'finetune','MLM','NTP'
+'metric' : ['loss', 'accuracy', 'Top5'] #'accuracy', 'precision', 'recall', 'f1', 'AUROC', 'AUPRC', 'loss', 'Top5','mAP_sample','mAP_class'
+'train_metric' : 'loss'
+'test' : True
+'prompt' : False
+'generate' : False
+'generate_ratio' : 0.3
+'multi_token' : False
+'EHR_Tokenizer' : False
+'BPE_Tokenizer' : False
+'num_workers' : 24
+'continue_training' : False
+#'save_dir' : './Results/pretrain/<model>/<timestamp>/checkpoint-<step>'
+
+
+'pretrain_model_path' : None
+'hyperparameters' : 
+    "learning_rate": 0.0001
+    "batch_size": 32
+    "eval_batch_size": 4
+    "epochs": 30
+    "eval_steps": 2500
+    "test_size" : 100
+    "validation_rate" : 0.0002
+    'logging_steps' : 50
+    'save_steps': 5000
+
+
+'memo' : 'llama model pretrain on mimiciv dataset mask revision '

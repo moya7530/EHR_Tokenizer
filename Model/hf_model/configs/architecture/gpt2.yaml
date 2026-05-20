@@ -1,0 +1,34 @@
+# @package _global_
+data:
+  dataloader:
+    max_length: 1024
+
+model:
+  name: gpt2
+  # Name/path to pass to HF.from_pretrained()
+  hf_name: gpt2
+  # If TRUE, then keep pretrained weights
+  is_keep_pretrained_weights: False
+
+  config_kwargs:
+    n_ctx: ${data.dataloader.max_length}
+    n_positions: ${data.dataloader.max_length}
+    n_layer: 12
+    n_head: 12
+    n_embd: 768
+
+# Default trainer
+trainer:
+  optimizer:
+    lr: 2e-4
+
+  scheduler:
+    num_warmup_steps: 40_000
+    num_decay_steps: 4_000_000
+    initial_lr: 1e-6
+    final_lr: 1e-5
+
+  
+defaults:
+  - ../architecture/gpt2
+

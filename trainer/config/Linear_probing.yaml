@@ -1,0 +1,26 @@
+'model' : 'our' # 'LR','our','behrt','cehr_bert','gpt','hyena','mamba','llama'
+'data_cohort': ['anam', 'guro']
+'task' : 'pretrain' ## 'diagnosis','N_visit','pretrain','SCN','Data_efficiency','readmission','generative'
+'train_task' : 'MLM' ## 'linear_probing','scratch', 'finetune','MLM'
+'metric' : ['loss', 'mAP_sample','mAP_class'] #'accuracy', 'precision', 'recall', 'f1', 'AUROC', 'AUPRC', 'loss', 'Top5','mAP_sample','mAP_class'
+'train_metric' : 'loss'
+'class_balance' : True
+'test' : True
+'prompt' : False
+'generate' : False
+'generate_ratio' : 0.3
+'multi_token' : True
+
+'pretrain_model_path' : None
+'hyperparameters' : 
+    "learning_rate": 0.0001
+    "batch_size": 32
+    "eval_batch_size": 4
+    "epochs": 10
+    "eval_steps": 2500
+    "test_size" : 2000
+    "validation_rate" : 0.0002
+    'logging_steps' : 50
+    'save_steps': 5000
+
+'memo' : 'Linear probing with LR on anam and guro datasets'
