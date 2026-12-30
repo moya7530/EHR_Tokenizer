@@ -1,4 +1,4 @@
-"""Minimal MEDS event table for ACES task extraction on MIMIC-IV 2.2.
+"""Minimal MEDS event table for ACES task extraction from the MIMIC-IV v2.2 admissions table.
 
 Only the events that the task predicates need are emitted (one row per event):
   ADMISSION//<admission_type>   at admissions.admittime

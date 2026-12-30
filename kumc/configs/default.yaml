@@ -74,7 +74,7 @@ pretrain:
   learning_rate: 1.0e-4
   batch_size: 32              # per GPU
   eval_batch_size: 16
-  max_steps: 100000
+  max_steps: 200000           # learning rate decays linearly to this step
   eval_steps: 2500
   save_steps: 2500
   save_total_limit: 50        # every 2,500-step checkpoint is kept (step-curve analysis); ~0.7 GB each with optimizer state (run_root)

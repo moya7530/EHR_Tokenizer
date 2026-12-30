@@ -9,7 +9,7 @@ happen to be adjacent. Merges are learned until the most frequent pair falls bel
 
 | Folder | Data | Contents |
 |---|---|---|
-| [`mimic/`](mimic/) | MIMIC-IV v2.2 | tokenizers, pretraining, downstream tasks, linear probing |
+| [`mimic/`](mimic/) | MIMIC-IV v3.0 (task labels: v2.2 tables) | tokenizers, pretraining, downstream tasks, linear probing |
 | [`kumc/`](kumc/) | multi-site hospital data in OMOP CDM format | the same protocol for internal and external validation, one config file |
 
 Both cover the element tokenizer (one token per code), the EHR Tokenizer, merge-count-matched BPE and random merges,
@@ -36,4 +36,4 @@ cd kumc  && bash tests/run_smoke.sh           # full pipeline on a synthetic OMO
 
 ## License
 
-The code is released for research use. MIMIC-IV must be obtained from [PhysioNet](https://physionet.org/content/mimiciv/2.2/).
+The code is released for research use. MIMIC-IV must be obtained from [PhysioNet](https://physionet.org/content/mimiciv/).

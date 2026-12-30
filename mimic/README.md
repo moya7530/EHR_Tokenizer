@@ -5,7 +5,7 @@ listed in [`ehrfm/paths.py`](ehrfm/paths.py).
 
 ## Input
 
-1. `events/<subject_id>.parquet`: one row per event in the order of the source tables. The first row is the
+1. `events/<subject_id>.parquet` (MIMIC-IV v3.0): one row per event in the order of the source tables. The first row is the
    demographic row (`FileName = 'gender'`, `Item = 'M' | 'F'`). Columns: `Time`, `FileName` (MIMIC-IV table), `Item`
    (itemid, drug name, ICD code, ... as a string), `age` (years), `date` (day index 0-364). The extraction from the
    MIMIC-IV tables into this format is not part of this repository.
@@ -13,7 +13,8 @@ listed in [`ehrfm/paths.py`](ehrfm/paths.py).
    `PAD` (id 0), `CLS`, `EOS`, `MASK`, `M`, `F` and every code; ICD diagnosis and procedure codes carry the prefixes
    `d_` and `p_`.
 3. `test_subjects.txt`: held-out patients. They are excluded from merge learning and pretraining.
-4. `mimiciv/hosp/{admissions,diagnoses_icd}.csv.gz`, and `tasks/ccs_dx_icd10cm_2019_1.csv` from the
+4. `mimiciv/hosp/{admissions,diagnoses_icd}.csv.gz` (MIMIC-IV v2.2; they define the downstream admissions and labels),
+   and `tasks/ccs_dx_icd10cm_2019_1.csv` from the
    [HCUP CCS for ICD-10-CM](https://hcup-us.ahrq.gov/toolssoftware/ccs10/ccs10.jsp) download page.
 
 [`tests/test_pipeline.py`](tests/test_pipeline.py) builds a small synthetic example of inputs 1-3.
