@@ -1,0 +1,62 @@
+# KUMC diagnosis-prediction tasks.
+# Each target = one or more standard OMOP condition_concept_id (exact match, no descendants).
+# Label rules (see kumc_ehr/tasks.py for the code):
+#   - visits = visit_occurrence visits (rows without a visit id stay in the input but are not visits)
+#   - eligible patient: >= min_visits visits; prediction points are visit ends from the 3rd visit on;
+#     points inside another ongoing visit are not used (no admission is cut open)
+#   - normal point: one random prediction point per patient with a later visit starting >= horizon days after it
+#   - positive: a prediction point with  onset - horizon <= pred_day < onset, one per patient and task, only for
+#     patients that have a normal point (positives meet the same follow-up condition as negatives);
+#     onset = first record of the code (also records without a visit id, which are in the input)
+#   - negative: the normal point when the code's onset is more than a horizon after it (or never) — also for a
+#     patient who has a positive point (a diagnosis more than a year later is a negative)
+#   - the code recorded on/before pred_day + horizon at the normal point -> excluded for that task
+horizon_days: 365
+min_visits: 3
+first_pred_visit: 3            # prediction points from the 3rd visit
+followup_on: visit             # normal point needs a later visit starting >= horizon days after it
+positive_needs_followup: true  # positives only from patients with a normal point
+normal_of_positive: negative   # a later (> horizon) diagnosis does not remove the patient's normal point
+sites: [ANAM, GURO, ANSAN]     # samples are built for these sites; which ones a probe trains / tests on = eval_sets
+eval_sets:                     # internal and external validation reported separately
+  external: {train: [ANSAN], test: [ANSAN]}            # main external tokenizer and pretraining never saw Ansan;
+                                                       #   only the linear probe is fitted on Ansan train labels
+  internal: {train: [ANAM, GURO], test: [ANAM, GURO]}  # pretraining sites; test patients held out from tokenizer/pretraining/probe
+  transfer: {train: [ANAM, GURO], test: [ANSAN]}       # strict external: the internal probe applied unchanged to Ansan test
+                                                       #   (sets with the same train sites share one probe fit)
+min_train_pos: 100             # tasks with fewer train positives are not probed
+seed: 0
+not_in_main_text: [dry_eyes]   # evaluated and listed in the catalog, not in the main 29
+
+targets:
+  essential_hypertension:        [320128]
+  t2dm_without_complication:     [4193704]
+  hyperlipidemia:                [432867]
+  gerd_without_esophagitis:      [4144111]
+  gastritis:                     [201340]
+  disorder_due_to_t2dm:          [443732]
+  retinal_disorder:              [378416]
+  breast_cancer:                 [4162253]
+  angina:                        [321318]
+  chest_pain:                    [77670]
+  prostate_hyperplasia:          [197032]
+  allergic_rhinitis:             [257007]
+  cerebral_infarction:           [443454]
+  thyroid_cancer:                [133424]
+  benign_hypertension:           [4028741]
+  gerd_with_esophagitis:         [30437]
+  dry_eyes:                      [4036620]
+  nonulcer_dyspepsia:            [4289526]
+  chronic_hbv:                   [439674]
+  fever:                         [437663]
+  liver_cirrhosis:               [4064161]
+  heart_failure:                 [316139]
+  obesity:                       [433736]
+  hypothyroidism:                [140673]
+  brain_cancer:                  [380055]
+  brain_metastasis:              [4246451]
+  rectal_cancer:                 [74582]
+  benign_colon_neoplasm:         [77234]
+  colon_cancer:                  [197500]
+  stomach_cancer:                [196044]
+  benign_stomach_neoplasm:       [196061]

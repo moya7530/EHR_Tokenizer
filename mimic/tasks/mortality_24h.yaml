@@ -1,0 +1,39 @@
+# In-hospital mortality, first 24 h of the admission as input.
+# = ACES sample_configs/inhospital_mortality.yaml (24 h input, 48 h gap) unchanged, except the
+#   minimum-event-count criterion (_ANY_EVENT >= 5 in the input), which is applied on our own
+#   inputs instead because the minimal MEDS table only holds admission/discharge/death events.
+#   Same cohort rule as mortality_48h; only the input cutoff differs.
+predicates:
+  admission:
+    code: { regex: "ADMISSION//.*" }
+  discharge:
+    code: { regex: "DISCHARGE//.*" }
+  death:
+    code: DEATH
+  discharge_or_death:
+    expr: or(discharge, death)
+
+trigger: admission
+
+windows:
+  input:
+    start: NULL
+    end: trigger + 24h
+    start_inclusive: True
+    end_inclusive: True
+    index_timestamp: end
+  gap:
+    start: trigger
+    end: start + 48h
+    start_inclusive: False
+    end_inclusive: True
+    has:
+      admission: (None, 0)
+      discharge: (None, 0)
+      death: (None, 0)
+  target:
+    start: gap.end
+    end: start -> discharge_or_death
+    start_inclusive: False
+    end_inclusive: True
+    label: death

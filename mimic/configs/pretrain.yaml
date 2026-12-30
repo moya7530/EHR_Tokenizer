@@ -1,0 +1,11 @@
+# Pretraining settings, the same for every backbone, tokenizer arm and seed.
+# Two GPUs x 32 sequences = global batch 64.
+learning_rate: 1.0e-4
+batch_size: 32               # per GPU
+eval_batch_size: 16
+max_steps: 100000
+eval_steps: 2500             # validation loss on a fixed set of patients; the best checkpoint is kept
+eval_size: 2000              # validation patients
+early_stopping_patience: 4   # evaluations without improvement
+split_seed: 0                # validation patients (independent of the training seed)
+num_workers: 16

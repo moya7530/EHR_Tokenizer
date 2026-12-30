@@ -1,0 +1,30 @@
+# 30-day readmission, whole admission (admit -> discharge) as input.
+# = ACES sample_configs/readmission_risk.yaml with the target window kept at 30 days (ACES default)
+#   (the paper's setting). Admissions ending in in-hospital death have no DISCHARGE
+#   event and are additionally excluded explicitly.
+predicates:
+  admission:
+    code: { regex: "ADMISSION//.*" }
+  discharge:
+    code: { regex: "DISCHARGE//.*" }
+  death:
+    code: DEATH
+
+trigger: admission
+
+windows:
+  input:
+    start: trigger
+    end: start -> discharge
+    start_inclusive: False
+    end_inclusive: True
+    index_timestamp: end
+    has:
+      death: (None, 0)
+      admission: (None, 0)
+  target:
+    start: input.end
+    end: start + 30d
+    start_inclusive: False
+    end_inclusive: True
+    label: admission

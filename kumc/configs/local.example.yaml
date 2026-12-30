@@ -1,0 +1,19 @@
+# Local config: copy to configs/local.yaml and edit.
+# Only the keys you change are needed — everything else comes from configs/default.yaml
+# (also keys added there by later code updates). configs/local*.yaml is ignored by git,
+# so code updates never overwrite it. Relative paths are relative to THIS file's folder.
+paths:
+  raw_root:    /data/KUMC_CDM            # <raw_root>/kumc_anam|kumc_guro|kumc_ansan/ (or ANAM/GURO/ANSAN/)
+  work_root:   /data/kumc_ehr/work       # keep outputs OUTSIDE the code folder
+  run_root:    /data/kumc_ehr/runs
+  result_root: /data/kumc_ehr/results
+  log_root:    /data/kumc_ehr/logs
+  tmp_root:    /data/kumc_ehr/tmp
+  concept_csv: /data/vocab/CONCEPT.csv   # OMOP CONCEPT.csv (tab-separated is fine): code names in outputs
+
+# Examples of other overrides (uncomment if needed):
+# preprocess:
+#   workers: 32
+# pretrain:
+#   num_workers: 8
+#   save_only_model: true

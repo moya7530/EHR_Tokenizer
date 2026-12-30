@@ -1,0 +1,198 @@
+# KUMC (OMOP CDM) pipeline — EHR Tokenizer paper.
+# Every step reads this file: python -m kumc_ehr.<step> --config configs/default.yaml
+# Paths are relative to the directory of THIS FILE unless absolute.
+# Check them before running anything:  python -m kumc_ehr.paths --config configs/default.yaml
+
+paths:
+  raw_root:    ../data/KUMC_CDM  # input  : <raw_root>/<SITE>/<table>.csv (OMOP CDM CSV, read-only)
+  work_root:   ../work      # intermediate data: events, splits, vocab, corpus, merges, token stores, tasks, caches
+                            #   (largest part: token stores ~17 bytes x tokens per arm + caches)
+  run_root:    ../runs      # pretraining runs: checkpoints (~0.7 GB each, up to 40 per run), embeddings, probe outputs
+  result_root: ../results   # final tables: compare/, analysis CSVs (overlap, catalog, matched, compression)
+  log_root:    ../logs      # step logs, script logs (scripts/*.sh tee into <log_root>/scripts), tensorboard
+  tmp_root:    null         # TMPDIR for the scripts (null = system default); set it if /tmp is small
+  concept_csv: null         # optional OMOP CONCEPT.csv (concept_id, concept_name) -> names in the top-merge export
+
+sites: [ANAM, GURO, ANSAN]
+
+# ── 1. preprocessing ───────────────────────────────────────────────────────
+preprocess:
+  n_shards: 256           # patients are hashed (person_id % n_shards) into shard files; memory per worker ~ events / n_shards
+  chunksize: 2000000      # CSV rows per chunk
+  workers: 18             # parallel (site, table) readers in pass 1 / shards in pass 2
+  tables: [condition_occurrence, drug_exposure, measurement, procedure_occurrence,
+           device_exposure, observation]
+  drop_concept_ids: [0, 4087273]   # 0 = unmapped; 4087273 = insurance claim code
+  newlines_in_values: auto  # auto: fast CSV parser, and a file whose quoted values span lines is read again with them
+                           #   allowed (slower; logged). true / false force one mode
+  attach_unlinked: true   # rows without visit_occurrence_id -> visit whose [start, end] covers the date
+  source_order: file       # order inside a merge group (BPE / Random adjacency): time of day, then position in the
+                           #   source file (MIMIC raw order); id = record id column instead
+  drop_untyped_visits: true  # visit_occurrence has visit_concept_id (original CDM): visits with an empty one are
+                             #   removed with their events, and events whose visit id is not in visit_occurrence are
+                             #   removed no effect when the column is absent
+  max_rows_per_table: 0   # >0: read only the first N rows of each table (smoke tests)
+
+# ── 2. split ───────────────────────────────────────────────────────────────
+split:
+  test_frac: 0.2          # patient-level test fraction, drawn per site
+  seed: 0
+  shared_person_ids: false  # true if person_id identifies the same person across sites (split.py checks this)
+
+# ── 3–6. tokenizers ────────────────────────────────────────────────────────
+tokenizer:
+  train_sites: [ANAM, GURO]   # Ansan never enters tokenizer training
+  min_visits: 2               # merge corpus patients: >= 2 visit_occurrence visits with events (as pretraining)
+  atomic_min_count: 2000      # code kept in the atomic vocab if seen >= N times in train_sites train patients
+                              # (counts = (visit, day, domain) groups)
+  merge_domains: [drug, measurement, procedure, device, observation]   # condition is not merged
+  merge_cap: 3000             # max merges per domain
+  taus: [100, 1000, 5000]     # stopping thresholds; merges are learned once with min(taus)
+  main_tau: 5000              # main EHR arm (same as the MIMIC main tau)
+  bpe_order: raw              # BPE / Random lines: raw = source order inside a group (time, file row)
+  ehr_order: raw              # EHR lines: raw as well (set-aware counting -> only frequency ties depend on it); sorted = id order
+  random_match_tau: 100       # Random merges: same per-domain count as EHR at this tau (MIMIC: tau100 counts)
+  random_seed: 42
+  merge_workers: 5             # domains trained in parallel; lower it if RAM is short (see corpus meta initial_pairs_sum)
+  max_group_lines: 1000000    # subsample (seed 0) per domain, as the MIMIC pipeline trainer (--max-visits 1M); keeps tau comparable
+  # vocab overlap: an extra tokenizer trained on all three sites (reported, never used for the models)
+  overlap_sites: [ANAM, GURO, ANSAN]
+
+# ── 7. sequence layout ─────────────────────────────────────────────────────
+sequence:
+  max_len: 512                # CLS + demographic + body + EOS
+  domain_order: [visit, condition, procedure, drug, measurement, device, observation]
+
+# ── 8. downstream tasks ────────────────────────────────────────────────────
+tasks_file: tasks_kumc.yaml
+
+# ── 9. pretraining ─────────────────────────────────────────────────────────
+pretrain:
+  sites: [ANAM, GURO]         # pretraining patients = train split of these sites (test held out)
+  min_visits: 2               # ... with >= 2 visit_occurrence visits that have events
+  crop: visit                 # each sample starts at a random visit (validation: fixed); null = record start
+  learning_rate: 1.0e-4
+  batch_size: 32              # per GPU
+  eval_batch_size: 16
+  max_steps: 100000
+  eval_steps: 2500
+  save_steps: 2500
+  save_total_limit: 50        # every 2,500-step checkpoint is kept (step-curve analysis); ~0.7 GB each with optimizer state (run_root)
+  save_only_model: false      # true: ~1/3 the disk, but a run can then only be resumed without optimizer state
+  eval_size: 2000             # fixed validation patients (split_seed)
+  split_seed: 0
+  early_stopping_patience: 4
+  num_workers: 8
+  logging_steps: 50
+
+# ── 10. probing ────────────────────────────────────────────────────────────
+probe:
+  pool: mean                  # mean over real tokens (CLS excluded) = primary; cls also extracted
+  main_pool: {gpt: concat, llama: concat}   # main probe per backbone = probe_<main_pool>_selected (default pool).
+                              #   decoders = concat ([mean ; last real token]), the pooling with the highest
+                              #   VALIDATION AUPRC for gpt and llama on both probe-train site sets (report section
+                              #   "Probe choice on validation"; test metrics not used).
+                              #   Used by label fraction, few-shot, the untruncated subset and matched negatives,
+                              #   the per-seed / seed-variation / label-efficiency sections and Brier
+  seeds: [0, 1, 2, 3, 4]
+  val_ratio: 0.1
+  split_seed: 0
+  n_boot: 1000
+  settings:                   # both are always reported side by side
+    selected: {lr: 1.0e-2, epochs: 100, patience: 10, weight_decay: 1.0e-4, dropout: 0.0}
+    base:     {lr: 1.0e-3, epochs: 40,  patience: 6,  weight_decay: 1.0e-4, dropout: 0.1}
+    # alternative KUMC probe (sensitivity only, scripts/run_ms_probe.sh): CLS / last token, 1:1 undersampling,
+    # plain Linear, Adam 1e-4, batch 64, constant lr, <= 300 epochs, early stopping on val AUROC (patience 10)
+    ms:       {lr: 1.0e-4, epochs: 300, patience: 10, weight_decay: 0.0, dropout: 0.0, batch_size: 64, optimizer: adam,
+               schedule: constant, select: auroc, layernorm: false, balance: undersample, pool: cls}
+    # converged L2 logistic regression (full-batch L-BFGS, train-standardised features, class-balanced
+    # weights), C by validation AUPRC; deterministic (one fit) -> probe_<pool>_lr
+    lr:       {kind: logreg, Cs: [1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0], max_iter: 500}
+
+# ── 10-1. label efficiency and few-shot (scripts/run_arm.sh, run_probes.sh) ──
+# all four backbones and all eval sets; only the missing (run, eval set) outputs are computed
+compression_match:            # bpe_c<main_tau> = BPE with the per-domain token count of ehr_tau<main_tau>
+  max_merges: 20000            # per-domain cap when BPE has to be trained past the merge-matched list (python -m kumc_ehr.merges compmatch)
+matched:                      # negatives matched to each positive (sex exact; age, visits before the prediction
+  ratio: 4                    #   point, observation length nearest; without replacement) -> kumc_ehr.matched, sets under
+  backbones: [our, cehr, gpt, llama]     #   <work_root>/tasks/matched_r<ratio>/; probe_<main pool>_selected_matched = probe trained
+                              #   and tested on them (element / main EHR / matched BPE arms)
+label_fraction:               # probe_<main pool>_selected_frac<F>_d<D>: the main probe on a fraction of the train patients
+  backbones: [our, cehr, gpt, llama]   
+  fracs: [0.01, 0.05, 0.1]
+  draws: 3
+  eval_sets: [external, internal, transfer]
+same_events:                  # ("truncate, then merge"): scripts/run_arm.sh builds the cache
+  backbones: [our, cehr, gpt, llama]     #   <cache>_tf (element input cut first, then the arm's merges; kumc_ehr.cache
+                              #   --trunc_first), re-extracts the embeddings of the main EHR / merge-matched BPE /
+                              #   compression-matched BPE runs and trains the main probe on them. [] = off
+fewshot:                      # kumc_ehr.fewshot (CPU): k positives + k negatives, L2 LR with C by CV in the k-shot set
+  backbones: [our, cehr, gpt, llama]   
+  ks: [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024]
+  draws: 5
+  Cs: [1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0, 10.0, 100.0]
+  pool: main                  # main = the backbone's probe.main_pool (decoders: concat -> fewshot_concat_lr)
+  eval_sets: [external, internal, transfer]
+
+# ── 10-2. further analyses (kumc_ehr.revstats; CPU, run by kumc_ehr.report) ──
+revstats:
+  brier:                      # Brier binned on the element input (n-gram repetition, length)
+    specs: [our_main, cehr_main, gpt_main, llama_main]
+    probes: [main, probe_mean_selected]   # main = the backbone's main probe ; duplicates dropped
+    eval_sets: [external, internal]
+    n_boot: 1000
+    fine_bins: 20             # figure data
+    rr_min_len: 32            # RR bins only for element inputs >= 32 tokens (short inputs pile up at RR = 1/2, 2/3)
+  ngram: {max_samples: 50000, workers: 16}     # n-gram repetition: test samples, same for every arm
+  orderinfo: {max_patients: 5000}              # patients per site (first events shard)
+
+# ── 11. one-command plan (scripts/run_all.sh) ──────────────────────────────
+# GPU jobs in priority order. {main} = tokenizer.main_tau, {rtau} = tokenizer.random_match_tau. Each job = pretrain -> embeddings ->
+# probes (both settings, + untruncated-sample subset for our). Finished jobs are skipped on a re-run.
+plan:
+  gpu_groups: ["0,1", "2,3"]     # one pretraining job per group, groups run in parallel ("" = CPU)
+  jobs:
+    - [our, atomic, 42]          # 1. main arms
+    - [our, "ehr_tau{main}", 42]
+    - [our, "bpe_m{main}", 42]
+    - [gpt, atomic, 42]
+    - [gpt, "ehr_tau{main}", 42]
+    - [cehr, atomic, 42]         # 2. CEHR-BERT
+    - [cehr, "ehr_tau{main}", 42]
+    - [our, atomic, 1]           # 3. pretraining seeds 1, 2
+    - [our, "ehr_tau{main}", 1]
+    - [our, "bpe_m{main}", 1]
+    - [our, atomic, 2]
+    - [our, "ehr_tau{main}", 2]
+    - [our, "bpe_m{main}", 2]
+    - [llama, atomic, 42]        # 4. LLaMA3
+    - [llama, "ehr_tau{main}", 42]
+    - [cehr, atomic, 1]          # 5. CEHR-BERT pretraining seeds 1, 2
+    - [cehr, "ehr_tau{main}", 1]
+    - [cehr, atomic, 2]
+    - [cehr, "ehr_tau{main}", 2]
+    - [our, ehr_tau1000, 42]     # 6. merge-count sensitivity 
+    - [our, ehr_tau100, 42]
+  ms_sensitivity:                # after a job's probes, run_arm.sh also runs scripts/run_ms_probe.sh (first-512 input +
+    seeds: [42]                  #   ms probe; ~1-2 h on the job's first GPU) for these pretraining seeds ([] = off)
+    eval_sets: [external]
+  k4:                            # fixed number of visits, after the three seed-42 our runs exist (uses the first GPU group)
+    seed: 42
+    ks: [1, 2, 3, 5, 10]
+    arms: [atomic, "ehr_tau{main}", "bpe_m{main}"]
+  # report: comparisons written to <result_root>/compare and summarised in <result_root>/summary.md
+  compare:
+    - {name: our_main, backbone: our, ref: element, arms: {element: atomic, ehr: "ehr_tau{main}", bpe: "bpe_m{main}", random: "random_m{rtau}"}}
+    - {name: our_ehr_vs_bpe, backbone: our, ref: bpe, arms: {bpe: "bpe_m{main}", ehr: "ehr_tau{main}"}}
+    - {name: gpt_main, backbone: gpt, ref: element, arms: {element: atomic, ehr: "ehr_tau{main}"}}
+    - {name: cehr_main, backbone: cehr, ref: element, arms: {element: atomic, ehr: "ehr_tau{main}"}}
+    - {name: llama_main, backbone: llama, ref: element, arms: {element: atomic, ehr: "ehr_tau{main}"}}
+    # EHR merge count (tau) sensitivity; only once a tau run other than the main one exists (require_any),
+    # and only for the listed probes
+    - {name: our_tau, backbone: our, ref: element, require_any: [tau1000, tau100],
+       probes: [probe_mean_selected, probe_mean_base, probe_mean_lr, probe_mean_selected_short],
+       arms: {element: atomic, tau5000: "ehr_tau{main}", tau1000: ehr_tau1000, tau100: ehr_tau100}}
+    # compression-matched BPE (scripts/run_bpec.sh); only once a bpe_c run exists
+    - {name: our_bpec, backbone: our, ref: element, require_any: [bpec],
+       arms: {element: atomic, ehr: "ehr_tau{main}", bpec: "bpe_c{main}"}}
+    - {name: our_ehr_vs_bpec, backbone: our, ref: bpec, arms: {bpec: "bpe_c{main}", ehr: "ehr_tau{main}"}}

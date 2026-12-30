@@ -1,0 +1,38 @@
+# Prolonged length of stay (> 7 days), first 48 h of the admission as input.
+# Same cohort rule as mortality_48h (no discharge/death/new admission in the first 48 h).
+# ACES label = "the stay ended (discharge or death) within 7 days of admission";
+# the task label used downstream is its complement: LOS > 7 d  <=>  label == 0.
+predicates:
+  admission:
+    code: { regex: "ADMISSION//.*" }
+  discharge:
+    code: { regex: "DISCHARGE//.*" }
+  death:
+    code: DEATH
+  discharge_or_death:
+    expr: or(discharge, death)
+
+trigger: admission
+
+windows:
+  input:
+    start: NULL
+    end: trigger + 48h
+    start_inclusive: True
+    end_inclusive: True
+    index_timestamp: end
+  gap:
+    start: trigger
+    end: start + 48h
+    start_inclusive: False
+    end_inclusive: True
+    has:
+      admission: (None, 0)
+      discharge: (None, 0)
+      death: (None, 0)
+  target:
+    start: trigger
+    end: start + 7d
+    start_inclusive: False
+    end_inclusive: True
+    label: discharge_or_death
